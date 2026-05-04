@@ -1,0 +1,1355 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ALGO_ESCAPE v2 — Záchrana Servera</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&family=Exo+2:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#050810;--bg2:#080d1a;--panel:#0a1020;--panel2:#0c1428;
+  --border:#1a2a4a;--border2:#243555;
+  --c:#00d4ff;--g:#39ff14;--r:#ff3a6e;--y:#ffaa00;--p:#b478ff;
+  --text:#c8dff5;--dim:#5a7a9a;
+  --glow:0 0 24px rgba(0,212,255,0.5);
+  --glow-g:0 0 24px rgba(57,255,20,0.5);
+  --glow-r:0 0 24px rgba(255,58,110,0.5);
+  --glow-y:0 0 24px rgba(255,170,0,0.4);
+  --glow-p:0 0 24px rgba(180,120,255,0.4);
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+
+body{
+  font-family:'Exo 2',sans-serif;
+  background:var(--bg);color:var(--text);
+  min-height:100vh;overflow-x:hidden;
+}
+
+/* ── ANIMATED GRID ── */
+body::before{
+  content:'';position:fixed;inset:0;
+  background-image:
+    linear-gradient(rgba(0,212,255,0.04) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(0,212,255,0.04) 1px,transparent 1px);
+  background-size:44px 44px;
+  animation:gridScroll 25s linear infinite;
+  pointer-events:none;z-index:0;
+}
+@keyframes gridScroll{0%{background-position:0 0}100%{background-position:44px 44px}}
+
+/* scanlines */
+body::after{
+  content:'';position:fixed;inset:0;
+  background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,0,0,0.1) 3px,rgba(0,0,0,0.1) 4px);
+  pointer-events:none;z-index:0;
+}
+
+#app{position:relative;z-index:2;}
+
+/* ── PARTICLES ── */
+#particles{position:fixed;inset:0;pointer-events:none;z-index:1;}
+.pt{position:absolute;width:2px;height:2px;border-radius:50%;animation:ptFloat linear infinite;opacity:0;}
+@keyframes ptFloat{0%{opacity:0;transform:translateY(100vh)}10%{opacity:.6}90%{opacity:.1}100%{opacity:0;transform:translateY(-10vh)}}
+
+/* ── SCREENS ── */
+.screen{display:none;min-height:100vh;padding:20px;}
+.screen.active{display:flex;flex-direction:column;align-items:center;justify-content:center;}
+
+/* ── AUTHOR BADGE ── */
+#author-badge{
+  position:fixed;bottom:20px;right:20px;z-index:200;
+  background:rgba(5,8,16,0.92);border:1px solid var(--p);
+  padding:8px 16px;border-radius:2px;
+  display:flex;align-items:center;gap:10px;
+  box-shadow:var(--glow-p);
+  animation:authorPulse 4s ease-in-out infinite;
+  clip-path:polygon(8px 0%,100% 0%,calc(100% - 8px) 100%,0% 100%);
+}
+@keyframes authorPulse{0%,100%{box-shadow:var(--glow-p)}50%{box-shadow:0 0 40px rgba(180,120,255,0.7)}}
+#author-badge .av{
+  width:32px;height:32px;border-radius:50%;
+  background:linear-gradient(135deg,var(--p),var(--c));
+  display:flex;align-items:center;justify-content:center;
+  font-family:'Orbitron',monospace;font-size:11px;font-weight:700;
+  color:var(--bg);flex-shrink:0;
+  animation:avSpin 8s linear infinite;
+}
+@keyframes avSpin{0%{filter:hue-rotate(0deg)}100%{filter:hue-rotate(360deg)}}
+.author-text{display:flex;flex-direction:column;}
+.author-name{font-family:'Orbitron',monospace;font-size:10px;font-weight:700;color:var(--p);letter-spacing:.15em;}
+.author-role{font-family:'Share Tech Mono',monospace;font-size:8px;color:var(--dim);letter-spacing:.1em;}
+
+/* ── HUD ── */
+#hud{
+  display:none;position:fixed;top:0;left:0;right:0;z-index:100;
+  padding:10px 20px;background:rgba(5,8,16,0.97);
+  border-bottom:1px solid var(--border);
+  flex-direction:row;align-items:center;gap:12px;
+  backdrop-filter:blur(4px);
+}
+#hud.on{display:flex;}
+.hud-left{display:flex;flex-direction:column;gap:2px;min-width:180px;}
+.hud-room{font-family:'Orbitron',monospace;font-size:.65rem;font-weight:700;color:var(--c);letter-spacing:.2em;}
+.hud-type{font-family:'Share Tech Mono',monospace;font-size:.6rem;color:var(--dim);letter-spacing:.15em;}
+.hud-mid{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;}
+.pdot{width:10px;height:10px;border:1px solid var(--border2);border-radius:50%;transition:all .4s;}
+.pdot.done{background:var(--g);border-color:var(--g);box-shadow:var(--glow-g);}
+.pdot.active{background:var(--c);border-color:var(--c);box-shadow:var(--glow);animation:pdotPulse 1.5s ease-in-out infinite;}
+@keyframes pdotPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.5)}}
+.hud-right{display:flex;align-items:center;gap:16px;}
+.hud-score{font-family:'Share Tech Mono',monospace;font-size:.85rem;color:var(--y);}
+.hud-timer{font-family:'Share Tech Mono',monospace;font-size:1rem;color:var(--y);letter-spacing:.1em;min-width:60px;text-align:right;}
+.hud-timer.alarm{color:var(--r);animation:blink .4s step-end infinite;}
+
+/* ── INTRO ── */
+#screen-intro{text-align:center;gap:24px;}
+.logo-wrap{position:relative;margin-bottom:8px;}
+.logo-main{
+  font-family:'Orbitron',monospace;
+  font-size:clamp(2.2rem,8vw,5rem);font-weight:900;
+  letter-spacing:.12em;
+  background:linear-gradient(135deg,var(--c),#fff 50%,var(--c));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+  filter:drop-shadow(0 0 30px rgba(0,212,255,.6));
+  animation:logoFlicker 5s ease-in-out infinite;
+}
+@keyframes logoFlicker{0%,94%,96%,100%{opacity:1}95%,97%{opacity:.75}}
+.logo-ver{font-family:'Share Tech Mono',monospace;font-size:.65rem;color:var(--c);letter-spacing:.5em;opacity:.6;margin-top:4px;}
+
+.alarm-pill{
+  display:inline-block;
+  background:rgba(255,58,110,.12);border:1px solid var(--r);
+  color:var(--r);font-family:'Share Tech Mono',monospace;font-size:.75rem;
+  letter-spacing:.2em;padding:6px 18px;border-radius:2px;
+  animation:blink 1s step-end infinite;box-shadow:var(--glow-r);
+}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+
+.story-card{
+  max-width:700px;width:100%;
+  background:rgba(10,16,32,.95);border:1px solid var(--border);
+  border-left:3px solid var(--c);padding:24px 28px;
+  text-align:left;line-height:1.8;font-size:.92rem;
+  position:relative;
+}
+.story-card::before{
+  content:'> MISSION_BRIEF.log';
+  font-family:'Share Tech Mono',monospace;font-size:.65rem;
+  color:var(--c);display:block;margin-bottom:10px;letter-spacing:.2em;
+}
+.story-card .hi{color:var(--c);font-weight:600;}
+.story-card .danger{color:var(--r);font-weight:600;}
+
+.puzzle-types-grid{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
+  gap:10px;max-width:780px;width:100%;
+}
+.pt-chip{
+  background:rgba(10,16,32,.9);border:1px solid var(--border);
+  padding:12px 10px;text-align:center;
+  transition:all .3s;cursor:default;
+}
+.pt-chip:hover{border-color:var(--c);box-shadow:var(--glow);}
+.pt-chip .pt-icon{font-size:1.5rem;margin-bottom:6px;}
+.pt-chip .pt-name{font-family:'Share Tech Mono',monospace;font-size:.6rem;color:var(--c);letter-spacing:.15em;}
+.pt-chip .pt-desc{font-size:.72rem;color:var(--dim);margin-top:3px;}
+
+.btn-start{
+  font-family:'Orbitron',monospace;font-size:.95rem;font-weight:700;
+  letter-spacing:.2em;padding:16px 52px;
+  background:transparent;border:2px solid var(--c);color:var(--c);
+  cursor:pointer;position:relative;overflow:hidden;transition:all .3s;
+  clip-path:polygon(14px 0%,100% 0%,calc(100% - 14px) 100%,0% 100%);
+}
+.btn-start::before{content:'';position:absolute;inset:0;background:var(--c);transform:scaleX(0);transform-origin:left;transition:transform .3s;z-index:-1;}
+.btn-start:hover{color:var(--bg);box-shadow:var(--glow);}
+.btn-start:hover::before{transform:scaleX(1);}
+
+/* ── ROOM SCREEN ── */
+#screen-room{padding-top:68px;display:none;flex-direction:column;align-items:center;min-height:100vh;}
+#screen-room.active{display:flex;animation:roomIn .5s ease-out;}
+@keyframes roomIn{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+
+.room-hdr{text-align:center;margin-bottom:22px;padding:0 20px;}
+.room-num{font-family:'Share Tech Mono',monospace;font-size:.65rem;letter-spacing:.4em;color:var(--dim);margin-bottom:4px;}
+.room-title{font-family:'Orbitron',monospace;font-size:clamp(1.2rem,4vw,2rem);font-weight:700;color:var(--c);text-shadow:var(--glow);letter-spacing:.1em;}
+.room-sub{font-size:.85rem;color:var(--dim);margin-top:6px;}
+
+.content-area{width:100%;max-width:920px;padding:0 18px;display:flex;flex-direction:column;gap:22px;margin-bottom:28px;}
+
+/* ── LORE CARD ── */
+.lore-card{background:rgba(10,16,32,.97);border:1px solid var(--border);border-left:3px solid var(--y);padding:18px 22px;font-size:.88rem;line-height:1.7;}
+.lore-card::before{content:attr(data-tag);font-family:'Share Tech Mono',monospace;font-size:.62rem;color:var(--y);display:block;margin-bottom:8px;letter-spacing:.25em;}
+
+/* ── THEORY GRID ── */
+.theory-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;}
+.tc{background:rgba(10,16,32,.9);border:1px solid var(--border);padding:16px 18px;transition:border-color .3s;}
+.tc:hover{border-color:var(--c);box-shadow:var(--glow);}
+.tc-icon{font-size:1.6rem;margin-bottom:8px;}
+.tc-title{font-family:'Orbitron',monospace;font-size:.75rem;font-weight:700;color:var(--c);letter-spacing:.08em;margin-bottom:6px;}
+.tc-body{font-size:.8rem;line-height:1.6;}
+.tc-body code{font-family:'Share Tech Mono',monospace;color:var(--g);font-size:.78rem;background:rgba(57,255,20,.08);padding:1px 5px;border-radius:2px;}
+
+/* ── CODE BLOCK ── */
+.code-block{
+  background:#030608;border:1px solid var(--border);
+  border-top:2px solid var(--g);
+  padding:18px 22px;
+  font-family:'Share Tech Mono',monospace;font-size:.8rem;line-height:1.85;
+  overflow-x:auto;position:relative;
+}
+.code-block::before{content:attr(data-lang);position:absolute;top:8px;right:10px;font-size:.62rem;color:var(--g);opacity:.55;letter-spacing:.2em;}
+.kw{color:#ff79c6}.fn{color:#50fa7b}.str{color:#f1fa8c}.num{color:#bd93f9}.cm{color:#6272a4}.va{color:#8be9fd}.op{color:#ffb86c}
+
+/* ══════════════════════════════════
+   PUZZLE TYPES
+══════════════════════════════════ */
+
+/* SHARED PUZZLE PANEL */
+.puzzle-panel{background:rgba(10,16,32,.98);border:2px solid var(--c);padding:26px 28px;position:relative;box-shadow:var(--glow);}
+.puzzle-panel::before{content:'PUZZLE_LOCK.exe';font-family:'Share Tech Mono',monospace;font-size:.62rem;letter-spacing:.2em;color:var(--c);display:block;margin-bottom:14px;}
+.puzzle-title{font-family:'Orbitron',monospace;font-size:.95rem;font-weight:700;color:var(--y);margin-bottom:10px;letter-spacing:.05em;}
+.puzzle-desc{font-size:.86rem;line-height:1.7;margin-bottom:18px;}
+
+/* MCQ */
+.mcq-opts{display:flex;flex-direction:column;gap:9px;}
+.mcq-opt{
+  display:flex;align-items:center;gap:12px;
+  padding:12px 16px;background:rgba(5,8,16,.8);
+  border:1px solid var(--border);cursor:pointer;transition:all .22s;font-size:.86rem;
+}
+.mcq-opt:hover{border-color:var(--c);background:rgba(0,212,255,.06);}
+.mcq-opt.correct{border-color:var(--g);background:rgba(57,255,20,.1);pointer-events:none;animation:correctFlash .5s ease;}
+.mcq-opt.wrong{border-color:var(--r);background:rgba(255,58,110,.1);pointer-events:none;animation:shake .4s ease;}
+.mcq-opt.disabled{opacity:.35;pointer-events:none;}
+.opt-key{font-family:'Share Tech Mono',monospace;font-size:.68rem;color:var(--c);min-width:22px;letter-spacing:.1em;}
+@keyframes correctFlash{0%{box-shadow:0 0 0 rgba(57,255,20,0)}50%{box-shadow:0 0 40px rgba(57,255,20,.7)}100%{box-shadow:var(--glow-g)}}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+
+/* DRAG-AND-DROP SORT */
+.drag-list{display:flex;flex-direction:column;gap:8px;margin-bottom:14px;}
+.drag-item{
+  display:flex;align-items:center;gap:12px;
+  padding:12px 16px;background:rgba(5,8,16,.9);
+  border:1px solid var(--border2);cursor:grab;
+  transition:all .2s;user-select:none;font-size:.86rem;
+}
+.drag-item:active{cursor:grabbing;}
+.drag-item.dragging{opacity:.4;border-color:var(--c);}
+.drag-item.drag-over{border-color:var(--y);box-shadow:var(--glow-y);}
+.drag-item.locked{cursor:default;pointer-events:none;}
+.drag-handle{color:var(--dim);font-family:'Share Tech Mono',monospace;font-size:.75rem;min-width:16px;}
+.drag-badge{font-family:'Share Tech Mono',monospace;font-size:.68rem;color:var(--y);min-width:24px;}
+.drag-check{font-size:.9rem;margin-left:auto;}
+.drag-hint{font-family:'Share Tech Mono',monospace;font-size:.7rem;color:var(--dim);margin-bottom:12px;letter-spacing:.12em;}
+
+/* FILL-IN-THE-BLANK */
+.fill-line{font-family:'Share Tech Mono',monospace;font-size:.9rem;line-height:2.4;background:#030608;border:1px solid var(--border);border-top:2px solid var(--p);padding:16px 20px;}
+.fill-input{
+  background:rgba(180,120,255,.1);border:none;border-bottom:2px solid var(--p);
+  color:var(--p);font-family:'Share Tech Mono',monospace;font-size:.9rem;
+  padding:2px 8px;width:160px;outline:none;transition:all .3s;
+  text-align:center;
+}
+.fill-input:focus{border-color:var(--c);color:var(--c);background:rgba(0,212,255,.1);}
+.fill-input.ok{border-color:var(--g);color:var(--g);background:rgba(57,255,20,.1);}
+.fill-input.err{border-color:var(--r);color:var(--r);background:rgba(255,58,110,.1);animation:shake .3s ease;}
+.fill-hint{font-family:'Share Tech Mono',monospace;font-size:.68rem;color:var(--dim);margin-top:8px;letter-spacing:.1em;}
+
+/* TERMINAL / TYPE-IN */
+.terminal-wrap{background:#020406;border:1px solid var(--border);border-top:2px solid var(--g);padding:0;}
+.terminal-top{background:rgba(10,16,32,.9);padding:8px 14px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);}
+.t-dot{width:10px;height:10px;border-radius:50%;}
+.terminal-body{padding:14px 18px;font-family:'Share Tech Mono',monospace;font-size:.82rem;line-height:1.8;min-height:80px;}
+.t-line{color:var(--g);}
+.t-err{color:var(--r);}
+.t-ok{color:var(--c);}
+.terminal-input-row{display:flex;align-items:center;gap:8px;padding:10px 18px;border-top:1px solid var(--border);}
+.t-prompt{font-family:'Share Tech Mono',monospace;font-size:.82rem;color:var(--g);}
+.t-input{
+  flex:1;background:transparent;border:none;outline:none;
+  font-family:'Share Tech Mono',monospace;font-size:.82rem;color:var(--text);
+  caret-color:var(--g);
+}
+
+/* WIRE PUZZLE (SVG) */
+.wire-wrap{background:#020406;border:1px solid var(--border);border-top:2px solid var(--y);padding:20px;position:relative;overflow:hidden;}
+.wire-instructions{font-family:'Share Tech Mono',monospace;font-size:.7rem;color:var(--dim);margin-bottom:14px;letter-spacing:.12em;}
+.wire-svg-container{display:flex;align-items:center;justify-content:center;}
+
+/* CIPHER DECODER */
+.cipher-display{
+  background:#020406;border:1px solid var(--border);border-top:2px solid var(--r);
+  padding:20px 22px;font-family:'Share Tech Mono',monospace;font-size:1.1rem;
+  letter-spacing:.25em;color:var(--r);text-align:center;margin-bottom:14px;
+  text-shadow:var(--glow-r);
+}
+.cipher-table{display:grid;grid-template-columns:repeat(auto-fit,minmax(60px,1fr));gap:6px;margin-bottom:14px;}
+.cipher-cell{
+  background:rgba(5,8,16,.8);border:1px solid var(--border);
+  padding:8px 4px;text-align:center;cursor:pointer;transition:all .22s;
+}
+.cipher-cell:hover{border-color:var(--c);background:rgba(0,212,255,.08);}
+.cipher-cell.selected{border-color:var(--g);background:rgba(57,255,20,.1);}
+.cipher-key{font-family:'Share Tech Mono',monospace;font-size:.68rem;color:var(--dim);}
+.cipher-val{font-family:'Share Tech Mono',monospace;font-size:.9rem;color:var(--c);font-weight:700;}
+.cipher-result{font-family:'Share Tech Mono',monospace;font-size:.95rem;letter-spacing:.2em;min-height:28px;color:var(--g);text-align:center;padding:8px;border:1px solid var(--border);}
+
+/* FLOWCHART BUILDER */
+.flowchart-builder{background:#020406;border:1px solid var(--border);border-top:2px solid var(--c);padding:20px;}
+.fb-instruction{font-family:'Share Tech Mono',monospace;font-size:.7rem;color:var(--dim);letter-spacing:.12em;margin-bottom:12px;}
+.fb-slots{display:flex;flex-direction:column;gap:8px;margin-bottom:16px;}
+.fb-slot{
+  display:flex;align-items:center;gap:10px;
+  padding:10px 14px;background:rgba(5,8,16,.7);
+  border:1px dashed var(--border2);min-height:50px;
+  transition:all .25s;position:relative;
+}
+.fb-slot.has-block{border-style:solid;border-color:var(--c);}
+.fb-slot.drag-over-slot{border-color:var(--y);background:rgba(255,170,0,.06);}
+.fb-slot-num{font-family:'Share Tech Mono',monospace;font-size:.65rem;color:var(--dim);min-width:20px;}
+.fb-slot-content{flex:1;font-family:'Share Tech Mono',monospace;font-size:.78rem;}
+.fb-blocks{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;}
+.fb-block{
+  padding:8px 14px;border:1px solid var(--border2);
+  font-family:'Share Tech Mono',monospace;font-size:.75rem;
+  cursor:grab;background:rgba(10,16,32,.9);
+  transition:all .2s;user-select:none;
+}
+.fb-block:active{cursor:grabbing;}
+.fb-block:hover{border-color:var(--c);box-shadow:var(--glow);}
+.fb-block.used{opacity:.3;pointer-events:none;}
+.fb-block[data-shape="oval"]{border-radius:20px;color:var(--g);border-color:var(--g);}
+.fb-block[data-shape="diamond"]{color:var(--y);border-color:var(--y);}
+.fb-block[data-shape="rect"]{color:var(--c);border-color:var(--c);}
+.fb-block[data-shape="io"]{color:var(--p);border-color:var(--p);transform:skewX(-8deg);}
+
+/* MEMORY MATCH */
+.memory-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;max-width:560px;margin:0 auto 14px;}
+.mem-card{
+  aspect-ratio:1;background:rgba(5,8,16,.9);border:1px solid var(--border2);
+  cursor:pointer;display:flex;align-items:center;justify-content:center;
+  font-family:'Share Tech Mono',monospace;font-size:.72rem;text-align:center;padding:6px;
+  transition:all .3s;position:relative;overflow:hidden;
+  transform-style:preserve-3d;
+}
+.mem-card::before{content:'?';position:absolute;font-family:'Orbitron',monospace;font-size:1.2rem;color:var(--border2);transition:opacity .3s;}
+.mem-card.flipped::before{opacity:0;}
+.mem-card.flipped{border-color:var(--c);background:rgba(0,212,255,.08);box-shadow:var(--glow);animation:cardFlip .3s ease;}
+.mem-card.matched{border-color:var(--g);background:rgba(57,255,20,.1);box-shadow:var(--glow-g);cursor:default;pointer-events:none;}
+.mem-card.wrong-flash{animation:shake .3s ease;}
+@keyframes cardFlip{0%{transform:scaleX(0)}100%{transform:scaleX(1)}}
+.mem-pairs{font-family:'Share Tech Mono',monospace;font-size:.72rem;color:var(--dim);text-align:right;margin-bottom:10px;}
+
+/* SHARED FEEDBACK + NEXT */
+.fb-box{margin-top:14px;padding:12px 16px;font-size:.83rem;line-height:1.6;display:none;border-radius:2px;}
+.fb-box.show{display:block;animation:fadeUp .35s ease;}
+.fb-box.ok{background:rgba(57,255,20,.1);border:1px solid var(--g);color:var(--g);}
+.fb-box.err{background:rgba(255,58,110,.08);border:1px solid var(--r);color:var(--r);}
+@keyframes fadeUp{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
+
+.btn-next{
+  margin-top:18px;font-family:'Orbitron',monospace;font-size:.78rem;
+  font-weight:700;letter-spacing:.2em;padding:11px 36px;
+  background:transparent;border:2px solid var(--g);color:var(--g);
+  cursor:pointer;display:none;transition:all .3s;
+  clip-path:polygon(10px 0%,100% 0%,calc(100% - 10px) 100%,0% 100%);
+}
+.btn-next.show{display:inline-block;animation:fadeUp .4s ease;}
+.btn-next:hover{background:var(--g);color:var(--bg);box-shadow:var(--glow-g);}
+
+/* ── FINAL SCREEN ── */
+#screen-final{text-align:center;gap:24px;}
+.final-title{
+  font-family:'Orbitron',monospace;font-size:clamp(1.8rem,6vw,3.5rem);
+  font-weight:900;color:var(--g);letter-spacing:.15em;
+  text-shadow:var(--glow-g);
+  animation:victory 2s ease-in-out infinite;
+}
+@keyframes victory{0%,100%{filter:brightness(1)}50%{filter:brightness(1.4) drop-shadow(0 0 25px var(--g))}}
+.stat-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px;max-width:580px;width:100%;}
+.stat-card{background:rgba(10,16,32,.9);border:1px solid var(--g);padding:18px;text-align:center;}
+.stat-v{font-family:'Orbitron',monospace;font-size:1.8rem;font-weight:900;color:var(--g);}
+.stat-l{font-family:'Share Tech Mono',monospace;font-size:.62rem;letter-spacing:.2em;color:var(--dim);margin-top:4px;}
+.summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;max-width:780px;width:100%;text-align:left;}
+.sum-item{background:rgba(10,16,32,.8);border:1px solid var(--border);border-left:3px solid var(--c);padding:12px 14px;font-size:.8rem;line-height:1.5;}
+.sum-item strong{font-family:'Share Tech Mono',monospace;font-size:.68rem;color:var(--c);display:block;margin-bottom:3px;letter-spacing:.1em;}
+.btn-restart{font-family:'Orbitron',monospace;font-size:.82rem;font-weight:700;letter-spacing:.2em;padding:13px 40px;background:transparent;border:2px solid var(--c);color:var(--c);cursor:pointer;transition:all .3s;clip-path:polygon(12px 0%,100% 0%,calc(100% - 12px) 100%,0% 100%);}
+.btn-restart:hover{background:var(--c);color:var(--bg);box-shadow:var(--glow);}
+
+/* ── PROP TABLE ── */
+.prop-table{width:100%;border-collapse:collapse;font-size:.8rem;}
+.prop-table th{font-family:'Share Tech Mono',monospace;font-size:.68rem;letter-spacing:.15em;color:var(--c);padding:9px 12px;text-align:left;border-bottom:1px solid var(--c);background:rgba(0,212,255,.05);}
+.prop-table td{padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:top;line-height:1.5;}
+.prop-table tr:hover td{background:rgba(0,212,255,.03);}
+.badge{display:inline-block;font-family:'Share Tech Mono',monospace;font-size:.62rem;letter-spacing:.1em;padding:2px 7px;border-radius:2px;}
+.b-b{background:rgba(0,212,255,.15);border:1px solid var(--c);color:var(--c);}
+.b-g{background:rgba(57,255,20,.15);border:1px solid var(--g);color:var(--g);}
+.b-r{background:rgba(255,58,110,.15);border:1px solid var(--r);color:var(--r);}
+.b-y{background:rgba(255,170,0,.15);border:1px solid var(--y);color:var(--y);}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar{width:4px;height:4px;}
+::-webkit-scrollbar-track{background:var(--bg);}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px;}
+::-webkit-scrollbar-thumb:hover{background:var(--c);}
+
+/* ── FLOWCHART SVG ── */
+.diag-bg{fill:rgba(10,16,32,.95);stroke:#1a2a4a;stroke-width:1;}
+.diag-ac{fill:rgba(0,212,255,.08);stroke:#00d4ff;stroke-width:1.5;}
+.diag-gn{fill:rgba(57,255,20,.08);stroke:#39ff14;stroke-width:1.5;}
+.diag-rd{fill:rgba(255,58,110,.08);stroke:#ff3a6e;stroke-width:1.5;}
+.diag-yw{fill:rgba(255,170,0,.08);stroke:#ffaa00;stroke-width:1.5;}
+.diag-t{fill:#c8dff5;font-family:'Share Tech Mono',monospace;font-size:10px;}
+.diag-ta{fill:#00d4ff;font-family:'Share Tech Mono',monospace;font-size:10px;}
+.diag-tg{fill:#39ff14;font-family:'Share Tech Mono',monospace;font-size:10px;}
+.diag-ty{fill:#ffaa00;font-family:'Share Tech Mono',monospace;font-size:10px;}
+.arr{stroke:#1a2a4a;stroke-width:1.5;fill:none;marker-end:url(#arr);}
+.arr-c{stroke:#00d4ff;stroke-width:1.5;fill:none;marker-end:url(#arrC);}
+.arr-g{stroke:#39ff14;stroke-width:1.5;fill:none;marker-end:url(#arrG);}
+
+@media(max-width:600px){
+  .theory-grid,.puzzle-types-grid{grid-template-columns:1fr;}
+  .memory-grid{grid-template-columns:repeat(4,1fr);}
+  .cipher-table{grid-template-columns:repeat(auto-fit,minmax(50px,1fr));}
+  .content-area{padding:0 10px;}
+}
+</style>
+</head>
+<body>
+
+<!-- AUTHOR BADGE -->
+<div id="author-badge">
+  <div class="av">TM</div>
+  <div class="author-text">
+    <span class="author-name">Tomáš Mucha</span>
+    <span class="author-role">// ALGO_ESCAPE v2.0</span>
+  </div>
+</div>
+
+<!-- PARTICLES -->
+<canvas id="particleCanvas" style="position:fixed;inset:0;pointer-events:none;z-index:1;"></canvas>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="hud-left">
+    <span class="hud-room" id="hud-room">SEKTOR_01</span>
+    <span class="hud-type" id="hud-type">MCQ</span>
+  </div>
+  <div class="hud-mid" id="hud-progress"></div>
+  <div class="hud-right">
+    <span class="hud-score">⚡ <span id="hud-score">0</span></span>
+    <span class="hud-timer" id="hud-timer">35:00</span>
+  </div>
+</div>
+
+<div id="app">
+
+<!-- ══════════════ INTRO ══════════════ -->
+<div class="screen active" id="screen-intro">
+  <div class="logo-wrap">
+    <div class="logo-main">ALGO_ESCAPE</div>
+    <div class="logo-ver">v 2 . 0 &nbsp;—&nbsp; Z Á C H R A N A &nbsp; S E R V E R A</div>
+  </div>
+
+  <div class="alarm-pill">⚠ &nbsp;KRITICKÁ CHYBA SYSTÉMU — ÚROVEŇ 5 &nbsp;⚠</div>
+
+  <div class="story-card">
+    <p>Rok <span class="hi">2037</span>. Vírus <span class="danger">ENTROPY_X</span> napadol centrálny server. Systematicky maže <span class="hi">algoritmickú databázu</span> — základ celej infraštruktúry.</p>
+    <p>Prechádzaš cez <span class="hi">7 zamknutých sektorov</span>. Každý sektor ti preverí znalosti inak — otázky, zoraďovanie, terminál, dekódovanie, labyrint kódu, pamäťové puzzle a stavba diagramu.</p>
+    <p>Máš <span class="hi">35 minút</span>. Za každú chybu −45 sekúnd a −10 bodov. <span class="danger">Server padá. Začni.</span></p>
+  </div>
+
+  <div class="puzzle-types-grid">
+    <div class="pt-chip"><div class="pt-icon">🎯</div><div class="pt-name">MCQ</div><div class="pt-desc">Vyber správnu odpoveď</div></div>
+    <div class="pt-chip"><div class="pt-icon">⬆️</div><div class="pt-name">SORT</div><div class="pt-desc">Zoraď drag & drop</div></div>
+    <div class="pt-chip"><div class="pt-icon">⌨️</div><div class="pt-name">TERMINÁL</div><div class="pt-desc">Napíš príkaz / kód</div></div>
+    <div class="pt-chip"><div class="pt-icon">🔌</div><div class="pt-name">KÁBLE</div><div class="pt-desc">Spoj správne páry</div></div>
+    <div class="pt-chip"><div class="pt-icon">🔐</div><div class="pt-name">ŠIFRA</div><div class="pt-desc">Dekóduj správu</div></div>
+    <div class="pt-chip"><div class="pt-icon">🧠</div><div class="pt-name">PAMÄŤ</div><div class="pt-desc">Nájdi páry kariet</div></div>
+    <div class="pt-chip"><div class="pt-icon">🔧</div><div class="pt-name">DIAGRAM</div><div class="pt-desc">Poskladaj vývojový diagram</div></div>
+  </div>
+
+  <button class="btn-start" onclick="startGame()">// SPUSTIŤ MISIU</button>
+
+  <div style="font-family:'Share Tech Mono',monospace;font-size:.65rem;color:var(--dim);letter-spacing:.2em;margin-top:8px;">
+    created by Tomáš Mucha · SPSITKNM · 2025
+  </div>
+</div>
+
+<!-- ══════════════ ROOM ══════════════ -->
+<div class="screen" id="screen-room">
+  <div class="room-hdr">
+    <div class="room-num" id="room-number">SEKTOR 01 / 07</div>
+    <div class="room-title" id="room-title">NAČÍTAVAM...</div>
+    <div class="room-sub" id="room-subtitle"></div>
+  </div>
+  <div class="content-area" id="content-area"></div>
+</div>
+
+<!-- ══════════════ FINAL ══════════════ -->
+<div class="screen" id="screen-final">
+  <div class="final-title">SYSTÉM ZACHRÁNENÝ</div>
+  <div style="font-family:'Share Tech Mono',monospace;font-size:.75rem;color:var(--g);opacity:.7;letter-spacing:.3em;">ENTROPY_X ELIMINOVANÝ // SERVER ONLINE</div>
+
+  <div class="stat-row" id="final-stats"></div>
+
+  <div style="font-family:'Orbitron',monospace;font-size:.75rem;color:var(--c);letter-spacing:.15em;margin-top:8px;">ZHRNUTIE ZNALOSTÍ</div>
+  <div class="summary-grid">
+    <div class="sum-item"><strong>ALGORITMUS</strong>Konečná postupnosť presne definovaných inštrukcií na riešenie triedy problémov.</div>
+    <div class="sum-item"><strong>5 VLASTNOSTÍ</strong>Rezultatívnosť · Determinovanosť · Vstup · Výstup · Efektivita (+ Všeobecnosť)</div>
+    <div class="sum-item"><strong>SEKVENČNÁ</strong>Príkazy lineárne, jeden po druhom, bez vetvenia ani opakovania.</div>
+    <div class="sum-item"><strong>ROZHODOVACIA</strong>IF/ELSE vetvenie — úplná a neúplná podmienka, prepínač.</div>
+    <div class="sum-item"><strong>CYKLICKÁ</strong>FOR · WHILE (podmienka na začiatku) · DO-WHILE (na konci — aspoň 1×)</div>
+    <div class="sum-item"><strong>VÝVOJOVÝ DIAGRAM</strong>Ovál=START/END · Obdĺžnik=príkaz · Kosoštvorcec=podmienka · Rovnobežník=I/O</div>
+  </div>
+
+  <div style="font-family:'Share Tech Mono',monospace;font-size:.7rem;color:var(--dim);letter-spacing:.2em;">
+    created by Tomáš Mucha · SPSITKNM
+  </div>
+
+  <button class="btn-restart" onclick="restartGame()">// HRAŤ ZNOVA</button>
+</div>
+
+</div><!-- /app -->
+
+<script>
+// ══════════════════════════════════════════════
+// PARTICLE CANVAS
+// ══════════════════════════════════════════════
+(function(){
+  const c=document.getElementById('particleCanvas');
+  const ctx=c.getContext('2d');
+  let pts=[];
+  function resize(){c.width=window.innerWidth;c.height=window.innerHeight;}
+  resize();window.addEventListener('resize',resize);
+  const colors=['rgba(0,212,255,','rgba(57,255,20,','rgba(255,58,110,','rgba(255,170,0,'];
+  for(let i=0;i<40;i++) pts.push({
+    x:Math.random()*c.width,y:c.height+Math.random()*200,
+    vx:(Math.random()-.5)*.4,vy:-.3-Math.random()*.8,
+    r:Math.random()*1.5+.5,
+    col:colors[Math.floor(Math.random()*colors.length)],
+    alpha:0,life:0,maxLife:Math.random()*400+200
+  });
+  function loop(){
+    ctx.clearRect(0,0,c.width,c.height);
+    pts.forEach(p=>{
+      p.life++;p.x+=p.vx;p.y+=p.vy;
+      p.alpha=p.life<50?p.life/50:p.life>p.maxLife-50?(p.maxLife-p.life)/50:.6;
+      if(p.life>=p.maxLife){p.x=Math.random()*c.width;p.y=c.height+10;p.life=0;p.maxLife=Math.random()*400+200;}
+      ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+      ctx.fillStyle=p.col+p.alpha+')';ctx.fill();
+    });
+    requestAnimationFrame(loop);
+  }
+  loop();
+})();
+
+// ══════════════════════════════════════════════
+// ROOMS DATA
+// ══════════════════════════════════════════════
+const ROOMS = [
+
+// ─── ROOM 1: MCQ — Definícia algoritmu ───
+{
+  id:1,title:"DEFINÍCIA ALGORITMU",
+  subtitle:"Sektor: Pamäťová bunka MEM[0x0001] // Puzzle: Výber odpovede",
+  type:"MCQ",
+  lore:`Vírus <span style="color:var(--r)">ENTROPY_X</span> zmazal základnú definíciu algoritmu z bunky <code style="color:var(--g);font-family:'Share Tech Mono',monospace">MEM[0x0001]</code>. Obnov ju — inak sa celý systém zrúti.`,
+  content:`
+    <div class="theory-grid">
+      <div class="tc"><div class="tc-icon">🧠</div><div class="tc-title">ČO JE ALGORITMUS?</div><div class="tc-body">Konečná postupnosť <strong style="color:var(--c)">presne definovaných inštrukcií</strong> na vyriešenie triedy problémov. Výsledkom implementácie je <strong>program</strong>. Pôvod slova: matematik <strong style="color:var(--y)">Muhammad al-Chórezmí</strong> (9. stor.).</div></div>
+      <div class="tc"><div class="tc-icon">📋</div><div class="tc-title">3 ETAPY ALGORITMIZÁCIE</div><div class="tc-body"><span style="color:var(--c)">①</span> <strong>Formulácia</strong> — slovné zadanie<br><span style="color:var(--c)">②</span> <strong>Analýza</strong> — zovšeobecnenie, podmienky<br><span style="color:var(--c)">③</span> <strong>Zostavenie</strong> — presná logika riešenia</div></div>
+      <div class="tc"><div class="tc-icon">🔄</div><div class="tc-title">ITERÁCIA A VETVENIE</div><div class="tc-body">Algoritmy využívajú <code>ITERÁCIU</code> (opakovanie krokov) a <code>VETVENIE</code> (ďalší postup závisí od stavu). Na jednu úlohu môže existovať viacero algoritmov s rôznou efektivitou.</div></div>
+    </div>
+  `,
+  puzzle:{
+    type:"MCQ",
+    question:"🔒 Vírus prepísal definíciu. Ktorá je SPRÁVNA?",
+    options:[
+      {t:"Algoritmus je program napísaný v konkrétnom jazyku na konkrétnom počítači.",c:false,f:"Nie. Program je implementácia algoritmu — nie to isté. Algoritmus môže byť zapísaný aj prirodzeným jazykom, pseudokódom alebo diagramom."},
+      {t:"Algoritmus je konečná postupnosť presne definovaných inštrukcií na splnenie triedy úloh.",c:true,f:"✓ SPRÁVNE! Kľúčové: KONEČNÁ (musí skončiť) + PRESNE DEFINOVANÉ (jednoznačné) + TRIEDA ÚLOH (všeobecný postup). Bunka MEM[0x0001] obnovená!"},
+      {t:"Algoritmus je ľubovoľný nekonečný postup riešenia výpočtovej úlohy.",c:false,f:"Nie. Algoritmus musí byť KONEČNÝ. Nekonečné postupy sa volajú výpočtové metódy — nie algoritmy."},
+      {t:"Algoritmus je čokoľvek, čo vie počítač automaticky vykonať.",c:false,f:"Príliš vágne. Algoritmus má presné formálne vlastnosti — pozri definíciu vľavo."}
+    ]
+  }
+},
+
+// ─── ROOM 2: DRAG-SORT — Vlastnosti algoritmu ───
+{
+  id:2,title:"VLASTNOSTI ALGORITMU",
+  subtitle:"Sektor: Validačný modul // Puzzle: Zoraď 5 protokolov správne",
+  type:"SORT",
+  lore:`Validačný modul overuje algoritmy oproti <span style="color:var(--r)">5 bezpečnostným protokolom</span>. Vírus ich pohádzal — správne ich zoraď podľa dôležitosti a systém znova nabehne.`,
+  content:`
+    <div class="theory-grid">
+      <div class="tc"><div class="tc-icon">⏹</div><div class="tc-title">REZULTATÍVNOSŤ</div><div class="tc-body">Algoritmus musí <strong style="color:var(--c)">skončiť</strong> po konečnom počte krokov. Postupy bez tohto → výpočtové metódy.</div></div>
+      <div class="tc"><div class="tc-icon">🎯</div><div class="tc-title">DETERMINOVANOSŤ</div><div class="tc-body">Každý krok <strong style="color:var(--c)">jednoznačne definovaný</strong>. Preto sa používajú programovacie jazyky — bežný jazyk nie je dosť presný.</div></div>
+      <div class="tc"><div class="tc-icon">📥</div><div class="tc-title">VSTUP + VÝSTUP</div><div class="tc-body"><strong>Vstup</strong>: veličiny odovzdané pred/počas behu.<br><strong>Výstup</strong>: aspoň jeden — odpoveď na riešený problém.</div></div>
+      <div class="tc"><div class="tc-icon">⚡</div><div class="tc-title">EFEKTIVITA</div><div class="tc-body">Každá operácia vykonateľná v konečnom čase aspoň s ceruzkou a papierom. + <strong>Všeobecnosť</strong>: rieši triedu problémov.</div></div>
+    </div>
+  `,
+  puzzle:{
+    type:"SORT",
+    question:"🔒 Zoraď 5 vlastností algoritmu do správneho poradia (drag & drop):",
+    hint:"Správne poradie: R-ezultatívnosť, D-eterminovanosť, V-stup, V-ýstup, E-fektivita",
+    items:[
+      {id:"e",text:"Efektivita — každá operácia vykonateľná v konečnom čase",pos:4},
+      {id:"r",text:"Rezultatívnosť — algoritmus musí skončiť (konečnosť)",pos:0},
+      {id:"o",text:"Výstup — aspoň jedna výstupná veličina",pos:3},
+      {id:"d",text:"Determinovanosť — každý krok jednoznačne definovaný",pos:1},
+      {id:"i",text:"Vstup — veličiny odovzdané pred alebo počas behu",pos:2},
+    ],
+    successMsg:"✓ PROTOKOL RDIOE OVERENÝ! Validačný modul obnovený. Systém pokračuje."
+  }
+},
+
+// ─── ROOM 3: TERMINAL — Štruktúry algoritmov ───
+{
+  id:3,title:"ŠTRUKTÚRY ALGORITMOV",
+  subtitle:"Sektor: Riadiaca logika // Puzzle: Terminál",
+  type:"TERMINAL",
+  lore:`Riadiaca logika beží na 3 štruktúrach. Vírus poškodil identifikačné kódy. Zadaj správny príkaz do terminálu a obnov systém.`,
+  content:`
+    <div class="theory-grid">
+      <div class="tc" style="border-color:var(--c)"><div class="tc-title" style="color:var(--c)">1. SEKVENČNÁ</div><div class="tc-body">Príkazy <strong>lineárne</strong> za sebou. Bez opakovania, bez podmienok.<br><code>P1 → P2 → P3</code></div></div>
+      <div class="tc" style="border-color:var(--y)"><div class="tc-title" style="color:var(--y)">2. ROZHODOVACIA</div><div class="tc-body">Vetvenie podľa podmienky: <strong>neúplná</strong> (IF), <strong>úplná</strong> (IF/ELSE), <strong>prepínač</strong> (SWITCH).</div></div>
+      <div class="tc" style="border-color:var(--g)"><div class="tc-title" style="color:var(--g)">3. CYKLICKÁ</div><div class="tc-body"><code>FOR</code> — známy počet<br><code>WHILE</code> — podmienka na začiatku<br><code>DO-WHILE</code> — podmienka na konci (aspoň 1×)</div></div>
+    </div>
+    <div class="code-block" data-lang="PSEUDOKÓD">
+<span class="cm">// 1. Sekvenčná</span>
+<span class="kw">READ</span> <span class="va">a</span>, <span class="va">b</span>
+<span class="va">sucet</span> = <span class="va">a</span> + <span class="va">b</span>
+<span class="kw">WRITE</span> <span class="va">sucet</span>
+
+<span class="cm">// 2. Rozhodovacia (úplná)</span>
+<span class="kw">IF</span> <span class="va">x</span> &gt; <span class="num">0</span> <span class="kw">THEN</span>
+    <span class="kw">WRITE</span> <span class="str">"kladné"</span>
+<span class="kw">ELSE</span>
+    <span class="kw">WRITE</span> <span class="str">"záporné"</span>
+<span class="kw">END IF</span>
+
+<span class="cm">// 3. Cyklická (WHILE)</span>
+<span class="va">i</span> = <span class="num">1</span>
+<span class="kw">WHILE</span> <span class="va">i</span> &lt;= <span class="num">5</span> <span class="kw">DO</span>
+    <span class="kw">WRITE</span> <span class="va">i</span>
+    <span class="va">i</span> = <span class="va">i</span> + <span class="num">1</span>
+<span class="kw">END WHILE</span>
+    </div>
+  `,
+  puzzle:{
+    type:"TERMINAL",
+    question:"🔒 Terminál čaká na správny príkaz. Ktorá štruktúra GARANTUJE, že telo kódu sa vykoná ASPOŇ RAZ?",
+    prompt:"root@nexus:~$",
+    hint:"Nápoveda: typ cyklu kde podmienka je NA KONCI (napr. DO...WHILE)",
+    accepted:["do-while","do while","dowhile","do_while","cyklus s podmienkou na konci","repeat-until","repeat until"],
+    successMsg:"✓ SPRÁVNE! DO-WHILE testuje podmienku NA KONCI — telo prebehne vždy aspoň raz. Riadiaca logika OBNOVENÁ!"
+  }
+},
+
+// ─── ROOM 4: WIRE — Vývojové diagramy ───
+{
+  id:4,title:"VÝVOJOVÉ DIAGRAMY",
+  subtitle:"Sektor: Vizualizačný engine // Puzzle: Spoj symbol s významom",
+  type:"WIRE",
+  lore:`Vizualizačný engine mapuje symboly na ich významy. Vírus prepojenia pretrhol. Spoj každý symbol s jeho správnym popisom.`,
+  content:`
+    <div class="lore-card" data-tag="> VIZUALIZAČNÝ_ENGINE // symboly_ISO_5807">
+      <strong style="color:var(--c)">Vývojový diagram</strong> (flowchart) je grafické znázornenie algoritmu pomocou štandardizovaných symbolov (ISO 5807) spojených šípkami. Je to medzinárodný štandard.
+    </div>
+    <table class="prop-table">
+      <thead><tr><th>SYMBOL</th><th>TVAR</th><th>FUNKCIA</th></tr></thead>
+      <tbody>
+        <tr><td><span class="badge b-b">OVÁL</span></td><td>Zaoblený obdĺžnik / elipsa</td><td>Začiatok alebo koniec (START / END)</td></tr>
+        <tr><td><span class="badge b-b">OBDĹŽNIK</span></td><td>Pravouhlá plocha</td><td>Jednoduchý príkaz / výpočtová operácia</td></tr>
+        <tr><td><span class="badge b-y">KOSOŠTVORCEC</span></td><td>Diamant, 4 strany</td><td>Rozhodovací blok — podmienka (ÁNO / NIE)</td></tr>
+        <tr><td><span class="badge b-g">ROVNOBEŽNÍK</span></td><td>Šikmé hrany</td><td>Vstup (READ) alebo výstup (WRITE)</td></tr>
+        <tr><td><span class="badge b-r">OBD. + ČIARY</span></td><td>Obdĺžnik s dvojlínkou</td><td>Volanie podprogramu / funkcie</td></tr>
+      </tbody>
+    </table>
+  `,
+  puzzle:{
+    type:"WIRE",
+    question:"🔒 Prepoj každý symbol vývojového diagramu s jeho správnou funkciou:",
+    pairs:[
+      {left:"OVÁL / ELIPSA",         right:"Začiatok alebo koniec algoritmu"},
+      {left:"KOSOŠTVORCEC (DIAMANT)", right:"Rozhodovací blok — podmienka"},
+      {left:"ROVNOBEŽNÍK",            right:"Vstup (READ) alebo výstup (WRITE)"},
+      {left:"OBDĹŽNIK",              right:"Jednoduchý príkaz alebo výpočet"},
+    ],
+    successMsg:"✓ VŠETKY SYMBOLY SPRÁVNE PREPOJENÉ! Vizualizačný engine obnovený."
+  }
+},
+
+// ─── ROOM 5: CIPHER — Kódovanie algoritmu ───
+{
+  id:5,title:"ŠIFRA ALGORITMU",
+  subtitle:"Sektor: Kryptografická komora // Puzzle: Dekóduj správu",
+  type:"CIPHER",
+  lore:`Vírus zašifroval tajnú správu pomocou jednoduchej substitučnej šifry (Caesar +3). Dekóduj ju a obnov prístupový kód do nasledujúceho sektora.`,
+  content:`
+    <div class="theory-grid">
+      <div class="tc"><div class="tc-title">CAESAR ŠIFRA</div><div class="tc-body">Každé písmeno posunuté o N pozícií v abecede. Pri <code>+3</code>: A→D, B→E, C→F... X→A, Y→B, Z→C. Dekódovanie: každé písmeno posuň o N SPÄŤ (−N).</div></div>
+      <div class="tc"><div class="tc-title">PRÍKLAD</div><div class="tc-body">Šifrovaný text: <code style="color:var(--r)">DOJRULWPXV</code><br>Posun: −3<br>Výsledok: <code style="color:var(--g)">ALGORITMUS</code><br><br>D−3=A, O−3=L, J−3=G, R−3=O...</div></div>
+    </div>
+  `,
+  puzzle:{
+    type:"CIPHER",
+    question:"🔒 Dekóduj šifrovanú správu (Caesar posun −3). Klikaj na písmená tabuľky — správa sa zostaví sama:",
+    encoded:"DOJRULWPXV",
+    decoded:"ALGORITMUS",
+    shift:-3,
+    hint:"Každé písmeno posuň o 3 miesta SPÄŤ: D−3=A, O−3=L, J−3=G, R−3=O, U−3=R, L−3=I, W−3=T, P−3=M, X−3=U, V−3=S",
+    successMsg:"✓ SPRÁVNE DEKÓDOVANÉ! Správa: ALGORITMUS. Prístupový kód prijatý — sektor odomknutý!"
+  }
+},
+
+// ─── ROOM 6: MEMORY — Párovanie pojmov ───
+{
+  id:6,title:"PAMÄŤOVÁ SIEŤ",
+  subtitle:"Sektor: Pamäťové banky // Puzzle: Nájdi zhody pojmov",
+  type:"MEMORY",
+  lore:`Pamäťové banky sú zmiešané. Spoj každý pojem s jeho definíciou — keď nájdeš všetky páry, systém reštartuje pamäť.`,
+  content:`
+    <div class="lore-card" data-tag="> PAMÄŤ // klávesové_skratky_do_hry">
+      Otklikni dve karty za sebou. Ak sa zhodujú (pojem + definícia), zostanú otvorené. Ak nie, otočia sa späť. Nájdi všetkých <strong style="color:var(--c)">8 párov</strong>.
+    </div>
+  `,
+  puzzle:{
+    type:"MEMORY",
+    question:"🔒 Nájdi 8 párov: pojem ↔ definícia",
+    pairs:[
+      {a:"Algoritmus",         b:"Konečná postupnosť definovaných inštrukcií"},
+      {a:"Rezultatívnosť",     b:"Vlastnosť: algoritmus musí skončiť"},
+      {a:"Determinovanosť",    b:"Vlastnosť: každý krok jednoznačne definovaný"},
+      {a:"Sekvenčná štruktúra",b:"Príkazy lineárne, bez vetvenia"},
+      {a:"DO-WHILE",           b:"Cyklus: podmienka testovaná na konci"},
+      {a:"Kosoštvorcec",       b:"Symbol vývojového diagramu pre podmienku"},
+      {a:"Iterácia",           b:"Opakovanie krokov v algoritme"},
+      {a:"Pseudokód",          b:"Zápis algoritmu v ľudsky čitateľnom jazyku"},
+    ],
+    successMsg:"✓ VŠETKY PÁRY NÁJDENÉ! Pamäťová sieť obnovená. Posledný sektor odomknutý."
+  }
+},
+
+// ─── ROOM 7: FLOWCHART BUILDER ───
+{
+  id:7,title:"ZÁVEREČNÝ DIAGRAM",
+  subtitle:"Sektor: Jadro servera // Puzzle: Poskladaj vývojový diagram",
+  type:"FLOWCHART",
+  lore:`Jadro servera potrebuje obnoviť vývojový diagram algoritmu na sčítanie dvoch čísel. Bloky sú rozhádzané — poskladaj ich v správnom poradí.`,
+  content:`
+    <div class="lore-card" data-tag="> JADRO_SERVERA // finálny_test">
+      Správny algoritmus sčíta dve čísla <strong style="color:var(--c)">a</strong> a <strong style="color:var(--c)">b</strong>, vypočíta ich <strong style="color:var(--y)">súčet</strong> a výsledok zobrazí. Postup: START → vstup → výpočet → výstup → END.
+    </div>
+  `,
+  puzzle:{
+    type:"FLOWCHART",
+    question:"🔒 Presuň bloky (drag & drop) do správneho poradia vývojového diagramu:",
+    blocks:[
+      {id:"start", label:"START",       shape:"oval",    pos:0},
+      {id:"read",  label:"READ a, b",   shape:"io",      pos:1},
+      {id:"calc",  label:"sucet = a+b", shape:"rect",    pos:2},
+      {id:"write", label:"WRITE sucet", shape:"io",      pos:3},
+      {id:"end",   label:"END",         shape:"oval",    pos:4},
+    ],
+    successMsg:"✓ DIAGRAM SPRÁVNE ZOSTAVENÝ! Algoritmus sčítania obnovený. ENTROPY_X ELIMINOVANÝ — SERVER ZACHRÁNENÝ!"
+  }
+}
+
+]; // end ROOMS
+
+// ══════════════════════════════════════════════
+// GAME STATE
+// ══════════════════════════════════════════════
+let G={
+  room:0, timerID:null, seconds:35*60,
+  score:0, errors:0, startTime:null,
+  solved:false,
+  wireState:{}, cipherState:{}, memState:{}
+};
+
+// ══════════════════════════════════════════════
+// TIMER
+// ══════════════════════════════════════════════
+function startTimer(){
+  G.timerID=setInterval(()=>{
+    G.seconds--;updateTimerUI();
+    if(G.seconds<=0){clearInterval(G.timerID);endGame(true);}
+  },1000);
+}
+function updateTimerUI(){
+  const el=document.getElementById('hud-timer');
+  const m=Math.floor(G.seconds/60);const s=G.seconds%60;
+  el.textContent=`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  el.classList.toggle('alarm',G.seconds<120);
+}
+
+// ══════════════════════════════════════════════
+// HUD
+// ══════════════════════════════════════════════
+function updateHUD(){
+  const r=ROOMS[G.room];
+  document.getElementById('hud-room').textContent=`SEKTOR_${String(r.id).padStart(2,'0')}`;
+  document.getElementById('hud-type').textContent=`// PUZZLE: ${r.type}`;
+  document.getElementById('hud-score').textContent=G.score;
+  const p=document.getElementById('hud-progress');
+  p.innerHTML='';
+  ROOMS.forEach((_,i)=>{
+    const d=document.createElement('div');
+    d.className='pdot'+(i<G.room?' done':i===G.room?' active':'');
+    p.appendChild(d);
+  });
+}
+
+// ══════════════════════════════════════════════
+// RENDER ROOM
+// ══════════════════════════════════════════════
+function renderRoom(idx){
+  const r=ROOMS[idx];
+  G.solved=false;
+  document.getElementById('room-number').textContent=`SEKTOR ${r.id} / ${ROOMS.length}`;
+  document.getElementById('room-title').textContent=r.title;
+  document.getElementById('room-subtitle').textContent=r.subtitle;
+  const area=document.getElementById('content-area');
+  area.innerHTML=`
+    <div class="lore-card" data-tag="> PRÍBEH // sektor_${r.id}">${r.lore}</div>
+    ${r.content}
+    <div class="puzzle-panel" id="puzzle-wrap"></div>
+  `;
+  const pw=document.getElementById('puzzle-wrap');
+  const pb=r.puzzle;
+  // Puzzle title
+  pw.innerHTML=`<div class="puzzle-title">${pb.question}</div>`;
+
+  switch(pb.type){
+    case 'MCQ':    renderMCQ(pw,pb);    break;
+    case 'SORT':   renderSORT(pw,pb);   break;
+    case 'TERMINAL':renderTERMINAL(pw,pb);break;
+    case 'WIRE':   renderWIRE(pw,pb);   break;
+    case 'CIPHER': renderCIPHER(pw,pb); break;
+    case 'MEMORY': renderMEMORY(pw,pb); break;
+    case 'FLOWCHART':renderFLOWCHART(pw,pb);break;
+  }
+  updateHUD();updateTimerUI();
+}
+
+function addFeedback(parent){
+  const fb=document.createElement('div');fb.className='fb-box';fb.id='fb';parent.appendChild(fb);
+  return fb;
+}
+function addNext(parent){
+  const b=document.createElement('button');b.className='btn-next';b.id='btn-next';
+  b.textContent=G.room<ROOMS.length-1?'// POSTÚPIŤ DO ĎALŠIEHO SEKTORA →':'// ZÁCHRANA SERVERA — FINALIZOVAŤ';
+  b.onclick=()=>nextRoom();parent.appendChild(b);return b;
+}
+function showSuccess(msg){
+  G.solved=true;
+  G.score+=Math.max(10,40-G.errors*8);
+  document.getElementById('hud-score').textContent=G.score;
+  const fb=document.getElementById('fb');
+  fb.className='fb-box ok show';fb.textContent=msg;
+  document.getElementById('btn-next').classList.add('show');
+}
+function showError(msg){
+  G.errors++;G.score=Math.max(0,G.score-10);
+  G.seconds=Math.max(30,G.seconds-45);
+  document.getElementById('hud-score').textContent=G.score;
+  const fb=document.getElementById('fb');
+  fb.className='fb-box err show';fb.textContent=msg;
+  setTimeout(()=>{if(fb)fb.className='fb-box';},2200);
+}
+
+// ── MCQ ──────────────────────────────────────
+function renderMCQ(pw,pb){
+  const d=document.createElement('div');d.className='mcq-opts';
+  const keys=['A','B','C','D'];
+  pb.options.forEach((o,i)=>{
+    const btn=document.createElement('div');btn.className='mcq-opt';
+    btn.innerHTML=`<span class="opt-key">[${keys[i]}]</span>${o.t}`;
+    btn.onclick=()=>{
+      if(G.solved)return;
+      if(o.c){
+        btn.classList.add('correct');
+        document.querySelectorAll('.mcq-opt').forEach(b=>b.style.pointerEvents='none');
+        showSuccess(o.f);
+      } else {
+        btn.classList.add('wrong');
+        setTimeout(()=>{btn.classList.remove('wrong');btn.classList.add('disabled');},1500);
+        showError(o.f);
+      }
+    };
+    d.appendChild(btn);
+  });
+  pw.appendChild(d);
+  addFeedback(pw);addNext(pw);
+}
+
+// ── SORT ─────────────────────────────────────
+function renderSORT(pw,pb){
+  const hint=document.createElement('div');
+  hint.className='drag-hint';hint.textContent='⟵ ŤAHAJ POLOŽKY DO SPRÁVNEHO PORADIA';
+  pw.appendChild(hint);
+
+  // Shuffle items
+  const items=[...pb.items].sort(()=>Math.random()-.5);
+  const list=document.createElement('div');list.className='drag-list';list.id='drag-list';
+
+  items.forEach((item,i)=>{
+    const el=document.createElement('div');
+    el.className='drag-item';el.draggable=true;el.dataset.id=item.id;el.dataset.pos=item.pos;
+    el.innerHTML=`<span class="drag-handle">⋮⋮</span><span class="drag-badge">${String(i+1).padStart(2,'0')}</span><span>${item.text}</span><span class="drag-check"></span>`;
+    list.appendChild(el);
+  });
+  pw.appendChild(list);
+
+  // D&D logic
+  let dragEl=null;
+  list.addEventListener('dragstart',e=>{dragEl=e.target.closest('.drag-item');dragEl.classList.add('dragging');});
+  list.addEventListener('dragend',()=>{if(dragEl)dragEl.classList.remove('dragging');dragEl=null;document.querySelectorAll('.drag-item').forEach(el=>el.classList.remove('drag-over'));});
+  list.addEventListener('dragover',e=>{e.preventDefault();const t=e.target.closest('.drag-item');if(t&&t!==dragEl){document.querySelectorAll('.drag-item').forEach(el=>el.classList.remove('drag-over'));t.classList.add('drag-over');}});
+  list.addEventListener('drop',e=>{
+    e.preventDefault();
+    const t=e.target.closest('.drag-item');
+    if(t&&t!==dragEl){
+      const items=Array.from(list.querySelectorAll('.drag-item'));
+      const di=items.indexOf(dragEl);const ti=items.indexOf(t);
+      if(di<ti)t.after(dragEl);else t.before(dragEl);
+      document.querySelectorAll('.drag-item').forEach(el=>el.classList.remove('drag-over'));
+    }
+  });
+
+  // Check button
+  const chkBtn=document.createElement('button');
+  chkBtn.className='btn-next';chkBtn.style.display='inline-block';
+  chkBtn.style.borderColor='var(--c)';chkBtn.style.color='var(--c)';
+  chkBtn.textContent='// OVERIŤ PORADIE';
+  chkBtn.onclick=()=>{
+    if(G.solved)return;
+    const current=Array.from(list.querySelectorAll('.drag-item'));
+    let ok=true;
+    current.forEach((el,i)=>{if(parseInt(el.dataset.pos)!==i)ok=false;});
+    if(ok){
+      current.forEach(el=>{
+        el.classList.add('locked');
+        el.querySelector('.drag-check').textContent='✓';
+        el.style.color='var(--g)';el.style.borderColor='var(--g)';
+      });
+      chkBtn.style.display='none';
+      showSuccess(pb.successMsg);
+    } else {
+      showError('Poradie nie je správne. Skús to znova — nápoveda: '+pb.hint);
+    }
+  };
+  pw.appendChild(chkBtn);
+  addFeedback(pw);addNext(pw);
+}
+
+// ── TERMINAL ─────────────────────────────────
+function renderTERMINAL(pw,pb){
+  const wrap=document.createElement('div');wrap.className='terminal-wrap';
+  wrap.innerHTML=`
+    <div class="terminal-top">
+      <div class="t-dot" style="background:#ff3a6e;"></div>
+      <div class="t-dot" style="background:#ffaa00;"></div>
+      <div class="t-dot" style="background:#39ff14;"></div>
+      <span style="font-family:'Share Tech Mono',monospace;font-size:.7rem;color:var(--dim);margin-left:8px;letter-spacing:.2em;">NEXUS_TERMINAL v2.3</span>
+    </div>
+    <div class="terminal-body" id="t-body">
+      <div class="t-line">Connecting to NEXUS-7...</div>
+      <div class="t-line">Authentication: <span style="color:var(--g)">OK</span></div>
+      <div class="t-line">Awaiting recovery command...</div>
+    </div>
+    <div class="terminal-input-row">
+      <span class="t-prompt">${pb.prompt} </span>
+      <input class="t-input" id="t-input" type="text" placeholder="zadaj príkaz..." autocomplete="off" spellcheck="false">
+    </div>
+  `;
+  pw.appendChild(wrap);
+  const hint=document.createElement('div');hint.className='fill-hint';hint.textContent=`💡 ${pb.hint}`;pw.appendChild(hint);
+  addFeedback(pw);addNext(pw);
+
+  const inp=document.getElementById('t-input');
+  const body=document.getElementById('t-body');
+  inp.addEventListener('keydown',e=>{
+    if(e.key==='Enter'){
+      if(G.solved)return;
+      const val=inp.value.trim().toLowerCase();
+      const line=document.createElement('div');
+      line.className='t-line';line.textContent=`${pb.prompt} ${val}`;
+      body.appendChild(line);
+      inp.value='';
+      if(pb.accepted.some(a=>val.includes(a)||a.includes(val))){
+        const res=document.createElement('div');res.className='t-ok';res.textContent='>> SPRÁVNE! Príkaz akceptovaný.';body.appendChild(res);
+        inp.disabled=true;
+        showSuccess(pb.successMsg);
+      } else {
+        const res=document.createElement('div');res.className='t-err';res.textContent=`>> CHYBA: príkaz "${val}" nerozpoznaný. (-45s)`;body.appendChild(res);
+        showError('Nesprávny príkaz. '+pb.hint);
+        setTimeout(()=>inp.focus(),300);
+      }
+      body.scrollTop=body.scrollHeight;
+    }
+  });
+  setTimeout(()=>inp.focus(),400);
+}
+
+// ── WIRE ─────────────────────────────────────
+function renderWIRE(pw,pb){
+  const instr=document.createElement('div');
+  instr.className='wire-instructions';
+  instr.textContent='KLIKNI NA ĽAVÚ POLOŽKU → POTOM NA PRAVÚ. Správne prepojenia sa uzamknú zelenou.';
+  pw.appendChild(instr);
+
+  // Build wire puzzle
+  const shuffledRight=[...pb.pairs].sort(()=>Math.random()-.5);
+  const connected={};
+  let selected=null;
+
+  const container=document.createElement('div');
+  container.style.cssText='display:grid;grid-template-columns:1fr auto 1fr;gap:12px 20px;align-items:center;';
+
+  const svgW=60;
+  // SVG for lines
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.style.cssText='width:100%;overflow:visible;grid-column:2;grid-row:1/'+String(pb.pairs.length+1);
+  svg.setAttribute('viewBox',`0 0 ${svgW} ${pb.pairs.length*52}`);
+  svg.style.height=String(pb.pairs.length*52)+'px';
+
+  const leftEls={};const rightEls={};
+
+  pb.pairs.forEach((p,i)=>{
+    const l=document.createElement('div');
+    l.className='drag-item';l.style.cursor='pointer';l.style.margin='4px 0';
+    l.innerHTML=`<span style="font-size:.72rem">${p.left}</span>`;
+    l.dataset.idx=i;l.dataset.side='left';
+    container.appendChild(l);leftEls[i]=l;
+    if(i===0)container.appendChild(svg);
+
+    const r=document.createElement('div');
+    r.className='drag-item';r.style.cursor='pointer';r.style.margin='4px 0';
+    r.innerHTML=`<span style="font-size:.72rem">${shuffledRight[i].right}</span>`;
+    r.dataset.origIdx=pb.pairs.findIndex(x=>x.right===shuffledRight[i].right);
+    r.dataset.side='right';
+    container.appendChild(r);rightEls[shuffledRight[i].right]=r;
+  });
+
+  function drawLines(){
+    while(svg.firstChild)svg.removeChild(svg.firstChild);
+    Object.entries(connected).forEach(([li,ri])=>{
+      const lEl=leftEls[li];const rEl=rightEls[Object.keys(rightEls).find(k=>rightEls[k].dataset.origIdx==li)];
+      if(!lEl||!rEl)return;
+      const lRect=lEl.getBoundingClientRect();const rRect=rEl.getBoundingClientRect();
+      const contRect=svg.getBoundingClientRect();
+      const y1=(lRect.top+lRect.height/2)-contRect.top;
+      const y2=(rRect.top+rRect.height/2)-contRect.top;
+      const line=document.createElementNS('http://www.w3.org/2000/svg','line');
+      line.setAttribute('x1','50');line.setAttribute('y1',y1);
+      line.setAttribute('x2','10');line.setAttribute('y2',y2);
+      line.setAttribute('stroke',ri?'#39ff14':'#00d4ff');line.setAttribute('stroke-width','2');
+      svg.appendChild(line);
+    });
+  }
+
+  function handleClick(el){
+    if(G.solved)return;
+    const side=el.dataset.side;
+    if(side==='left'){
+      document.querySelectorAll('.drag-item').forEach(e=>{if(e.dataset.side==='left')e.style.borderColor='';});
+      selected=el;el.style.borderColor='var(--c)';
+    } else if(side==='right'&&selected){
+      const li=parseInt(selected.dataset.idx);
+      const ri=parseInt(el.dataset.origIdx);
+      const correct=li===ri;
+      if(correct){
+        connected[li]=true;
+        selected.style.borderColor='var(--g)';selected.style.color='var(--g)';selected.style.pointerEvents='none';
+        el.style.borderColor='var(--g)';el.style.color='var(--g)';el.style.pointerEvents='none';
+        selected=null;
+        setTimeout(drawLines,50);
+        if(Object.keys(connected).length===pb.pairs.length){
+          setTimeout(()=>showSuccess(pb.successMsg),300);
+        }
+      } else {
+        selected.style.borderColor='var(--r)';el.style.borderColor='var(--r)';
+        showError('Nesprávna kombinácia. Skús iné prepojenie.');
+        setTimeout(()=>{
+          if(selected){selected.style.borderColor='';selected=null;}
+          el.style.borderColor='';
+        },800);
+      }
+    }
+  }
+
+  Object.values(leftEls).forEach(el=>el.addEventListener('click',()=>handleClick(el)));
+  Object.values(rightEls).forEach(el=>el.addEventListener('click',()=>handleClick(el)));
+
+  pw.appendChild(container);
+  addFeedback(pw);addNext(pw);
+}
+
+// ── CIPHER ───────────────────────────────────
+function renderCIPHER(pw,pb){
+  const disp=document.createElement('div');disp.className='cipher-display';
+  disp.textContent=pb.encoded;pw.appendChild(disp);
+
+  const hint=document.createElement('div');
+  hint.style.cssText='font-family:"Share Tech Mono",monospace;font-size:.7rem;color:var(--dim);margin-bottom:10px;letter-spacing:.12em;';
+  hint.textContent='💡 '+pb.hint;pw.appendChild(hint);
+
+  const alpha='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const table=document.createElement('div');table.className='cipher-table';
+  const decoded=[];
+
+  // Build char map for encoded string
+  [...new Set(pb.encoded.split(''))].forEach(ch=>{
+    if(ch===' ')return;
+    const idx=alpha.indexOf(ch);
+    if(idx===-1)return;
+    const decoded_ch=alpha[((idx+pb.shift)+26)%26];
+    const cell=document.createElement('div');cell.className='cipher-cell';
+    cell.dataset.ch=ch;cell.dataset.dec=decoded_ch;
+    cell.innerHTML=`<div class="cipher-key">${ch}</div><div class="cipher-val">${decoded_ch}</div>`;
+    cell.addEventListener('click',()=>{
+      if(G.solved)return;
+      cell.classList.toggle('selected');
+      updateResult();
+    });
+    table.appendChild(cell);
+  });
+  pw.appendChild(table);
+
+  const result=document.createElement('div');result.className='cipher-result';result.id='cipher-result';result.textContent='_ '.repeat(pb.decoded.length);pw.appendChild(result);
+
+  const checkBtn=document.createElement('button');
+  checkBtn.className='btn-next';checkBtn.style.display='inline-block';
+  checkBtn.style.borderColor='var(--c)';checkBtn.style.color='var(--c)';
+  checkBtn.textContent='// OVERIŤ DEKÓDOVANIE';
+  checkBtn.onclick=()=>{
+    if(G.solved)return;
+    const sel=Array.from(document.querySelectorAll('.cipher-cell.selected')).map(c=>c.dataset.dec).join('');
+    // Build result from selected
+    const resultStr=pb.encoded.split('').map(ch=>{
+      const cell=document.querySelector(`.cipher-cell[data-ch="${ch}"]`);
+      return cell&&cell.classList.contains('selected')?cell.dataset.dec:'_';
+    }).join('');
+    if(resultStr===pb.decoded || resultStr.replace(/_/g,'')===pb.decoded){
+      checkBtn.style.display='none';
+      showSuccess(pb.successMsg);
+    } else {
+      showError('Dekódovanie nie je správne. Skontroluj vybrané písmená. (+45s penalizácia)');
+    }
+  };
+  pw.appendChild(checkBtn);
+
+  function updateResult(){
+    const r=document.getElementById('cipher-result');
+    const arr=pb.encoded.split('').map(ch=>{
+      const cell=document.querySelector(`.cipher-cell[data-ch="${ch}"]`);
+      return cell&&cell.classList.contains('selected')?cell.dataset.dec:'_';
+    });
+    r.textContent=arr.join(' ');
+    // Auto-check when all filled
+    if(!arr.includes('_') && !G.solved){
+      const joined=arr.join('');
+      if(joined===pb.decoded){checkBtn.click();}
+    }
+  }
+
+  addFeedback(pw);addNext(pw);
+}
+
+// ── MEMORY ───────────────────────────────────
+function renderMEMORY(pw,pb){
+  const pairsInfo=document.createElement('div');pairsInfo.className='mem-pairs';
+  pairsInfo.id='mem-pairs';pairsInfo.textContent=`Páry: 0 / ${pb.pairs.length}`;pw.appendChild(pairsInfo);
+
+  const grid=document.createElement('div');grid.className='memory-grid';
+
+  // Build shuffled cards
+  const allCards=[];
+  pb.pairs.forEach((p,i)=>{
+    allCards.push({id:`a${i}`,text:p.a,pairId:i});
+    allCards.push({id:`b${i}`,text:p.b,pairId:i});
+  });
+  allCards.sort(()=>Math.random()-.5);
+
+  let flipped=[],matched=0,canFlip=true;
+
+  allCards.forEach(card=>{
+    const el=document.createElement('div');
+    el.className='mem-card';el.dataset.id=card.id;el.dataset.pair=card.pairId;
+    el.dataset.text=card.text;
+    el.addEventListener('click',()=>{
+      if(!canFlip||el.classList.contains('matched')||el.classList.contains('flipped'))return;
+      el.classList.add('flipped');
+      el.textContent=card.text;
+      flipped.push(el);
+      if(flipped.length===2){
+        canFlip=false;
+        setTimeout(()=>{
+          const [a,b]=flipped;
+          if(a.dataset.pair===b.dataset.pair&&a.dataset.id!==b.dataset.id){
+            a.classList.add('matched');b.classList.add('matched');
+            matched++;
+            document.getElementById('mem-pairs').textContent=`Páry: ${matched} / ${pb.pairs.length}`;
+            G.score+=3;document.getElementById('hud-score').textContent=G.score;
+            if(matched===pb.pairs.length)showSuccess(pb.successMsg);
+          } else {
+            a.classList.remove('flipped');b.classList.remove('flipped');
+            a.textContent='';b.textContent='';
+            a.classList.add('wrong-flash');b.classList.add('wrong-flash');
+            setTimeout(()=>{a.classList.remove('wrong-flash');b.classList.remove('wrong-flash');},400);
+          }
+          flipped=[];canFlip=true;
+        },900);
+      }
+    });
+    grid.appendChild(el);
+  });
+
+  pw.appendChild(grid);
+  addFeedback(pw);addNext(pw);
+}
+
+// ── FLOWCHART BUILDER ────────────────────────
+function renderFLOWCHART(pw,pb){
+  const instr=document.createElement('div');instr.className='fb-instruction';
+  instr.textContent='ŤAHAJ BLOKY ZHORA NADOL NA SPRÁVNE POZÍCIE';pw.appendChild(instr);
+
+  const shuffled=[...pb.blocks].sort(()=>Math.random()-.5);
+
+  // Slots
+  const slotsWrap=document.createElement('div');
+  const slotsLabel=document.createElement('div');
+  slotsLabel.style.cssText='font-family:"Share Tech Mono",monospace;font-size:.68rem;color:var(--dim);margin-bottom:6px;letter-spacing:.15em;';
+  slotsLabel.textContent='DIAGRAM (presuň sem):';pw.appendChild(slotsLabel);
+
+  const slots=document.createElement('div');slots.className='fb-slots';slots.id='fb-slots';
+  pb.blocks.forEach((b,i)=>{
+    const slot=document.createElement('div');
+    slot.className='fb-slot';slot.dataset.pos=i;
+    slot.innerHTML=`<span class="fb-slot-num">${String(i+1).padStart(2,'0')}</span><span class="fb-slot-content" style="color:var(--dim)">— prázdny slot —</span>`;
+    slots.appendChild(slot);
+  });
+  pw.appendChild(slots);
+
+  // Available blocks
+  const blocksLabel=document.createElement('div');
+  blocksLabel.style.cssText='font-family:"Share Tech Mono",monospace;font-size:.68rem;color:var(--dim);margin:12px 0 6px;letter-spacing:.15em;';
+  blocksLabel.textContent='DOSTUPNÉ BLOKY:';pw.appendChild(blocksLabel);
+
+  const blocksWrap=document.createElement('div');blocksWrap.className='fb-blocks';blocksWrap.id='fb-blocks';
+  shuffled.forEach(b=>{
+    const el=document.createElement('div');
+    el.className='fb-block';el.draggable=true;
+    el.dataset.id=b.id;el.dataset.pos=b.pos;el.dataset.shape=b.shape;
+    el.textContent=b.label;
+    blocksWrap.appendChild(el);
+  });
+  pw.appendChild(blocksWrap);
+
+  // D&D
+  let dragBlock=null;
+  blocksWrap.addEventListener('dragstart',e=>{dragBlock=e.target.closest('.fb-block');});
+  slots.addEventListener('dragover',e=>{
+    e.preventDefault();
+    const slot=e.target.closest('.fb-slot');
+    if(slot&&!slot.dataset.filled)slot.classList.add('drag-over-slot');
+  });
+  slots.addEventListener('dragleave',e=>{
+    const slot=e.target.closest('.fb-slot');
+    if(slot)slot.classList.remove('drag-over-slot');
+  });
+  slots.addEventListener('drop',e=>{
+    e.preventDefault();
+    const slot=e.target.closest('.fb-slot');
+    if(!slot||slot.dataset.filled)return;
+    slot.classList.remove('drag-over-slot');
+    if(!dragBlock)return;
+    const pos=parseInt(slot.dataset.pos);
+    const correctPos=parseInt(dragBlock.dataset.pos);
+    if(pos===correctPos){
+      slot.innerHTML=`<span class="fb-slot-num" style="color:var(--g)">${String(pos+1).padStart(2,'0')}</span>
+        <span class="fb-slot-content fb-block" data-shape="${dragBlock.dataset.shape}" style="color:var(--g);border-color:var(--g);">${dragBlock.textContent}</span>
+        <span style="color:var(--g);margin-left:auto;font-size:.9rem;">✓</span>`;
+      slot.dataset.filled='1';slot.style.borderColor='var(--g)';slot.style.borderStyle='solid';
+      dragBlock.classList.add('used');
+      G.score+=3;document.getElementById('hud-score').textContent=G.score;
+      const filled=document.querySelectorAll('.fb-slot[data-filled]').length;
+      if(filled===pb.blocks.length)showSuccess(pb.successMsg);
+    } else {
+      slot.classList.add('drag-over-slot');
+      setTimeout(()=>slot.classList.remove('drag-over-slot'),600);
+      showError('Nesprávna pozícia! Tento blok nepatrí sem. Skús iný slot.');
+    }
+    dragBlock=null;
+  });
+
+  addFeedback(pw);addNext(pw);
+}
+
+// ══════════════════════════════════════════════
+// NAVIGATION
+// ══════════════════════════════════════════════
+function nextRoom(){
+  G.room++;
+  if(G.room>=ROOMS.length){endGame(false);return;}
+  const rs=document.getElementById('screen-room');
+  rs.style.opacity='0';rs.style.transform='translateY(20px)';
+  rs.style.transition='opacity .5s,transform .5s';
+  setTimeout(()=>{
+    renderRoom(G.room);
+    rs.style.opacity='1';rs.style.transform='translateY(0)';
+    window.scrollTo({top:0,behavior:'smooth'});
+  },350);
+}
+
+// ══════════════════════════════════════════════
+// END GAME
+// ══════════════════════════════════════════════
+function endGame(timeout){
+  clearInterval(G.timerID);
+  const total=35*60-G.seconds;
+  const m=Math.floor(total/60),s=total%60;
+  document.getElementById('hud').classList.remove('on');
+  showScreen('screen-final');
+  if(timeout){
+    document.querySelector('.final-title').textContent='ČAS VYPRŠAL';
+    document.querySelector('.final-title').style.color='var(--r)';
+  }
+  document.getElementById('final-stats').innerHTML=`
+    <div class="stat-card"><div class="stat-v">${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}</div><div class="stat-l">ČAS MISIE</div></div>
+    <div class="stat-card"><div class="stat-v">${G.score}</div><div class="stat-l">SKÓRE</div></div>
+    <div class="stat-card"><div class="stat-v">${G.errors}</div><div class="stat-l">CHYBY</div></div>
+    <div class="stat-card"><div class="stat-v">${ROOMS.length}/7</div><div class="stat-l">SEKTORY</div></div>
+  `;
+}
+
+// ══════════════════════════════════════════════
+// START / RESTART
+// ══════════════════════════════════════════════
+function startGame(){
+  G={room:0,timerID:null,seconds:35*60,score:0,errors:0,startTime:Date.now(),solved:false,wireState:{},cipherState:{},memState:{}};
+  document.getElementById('hud').classList.add('on');
+  showScreen('screen-room');
+  renderRoom(0);
+  startTimer();
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+function restartGame(){
+  document.querySelector('.final-title').textContent='SYSTÉM ZACHRÁNENÝ';
+  document.querySelector('.final-title').style.color='var(--g)';
+  showScreen('screen-intro');
+  document.getElementById('hud').classList.remove('on');
+}
+
+function showScreen(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+</script>
+</body>
+</html>
